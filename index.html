@@ -5,7 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Хакасский словарь - Khakas Dictionary</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="application.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/4.3.0/marked.min.js"></script>
+
     <style>
         body {
             background-image: url('images/back.svg');
@@ -61,74 +63,7 @@
     </main>
 
     <script>
-        let dictionaryData = [];
-        const searchInput = document.getElementById('searchInput');
-        const listContainer = document.getElementById('dictionaryList');
-        const loader = document.getElementById('loader');
-        const notFound = document.getElementById('notFound');
-
-        // Загрузка данных
-        async function loadDictionary() {
-            try {
-                // Путь к вашему JSON файлу
-                const response = await fetch('data/dict_sample.json');
-                if (!response.ok) throw new Error('Ошибка загрузки данных');
-                
-                dictionaryData = await response.json();
-                
-                loader.classList.add('hidden');
-                renderDictionary(dictionaryData);
-            } catch (error) {
-                loader.innerHTML = `<p class="text-red-500">Ошибка: ${error.message}</p>`;
-                console.error(error);
-            }
-        }
-
-        // Рендеринг списка
-        function renderDictionary(data) {
-            listContainer.innerHTML = '';
-            
-            if (data.length === 0) {
-                notFound.classList.remove('hidden');
-                return;
-            }
-            
-            notFound.classList.add('hidden');
-            
-            data.forEach(item => {
-                // Допускаем, что в JSON ключи: "word" и "value" (или "meaning")
-                // Подстройте ключи под ваш JSON
-                const word = item.word || Object.keys(item)[0];
-                const meaningMarkdown = item.value || item[word];
-
-                const card = document.createElement('div');
-                card.className = 'glass-card p-6 rounded-2xl shadow-sm hover:shadow-md transition-shadow';
-                
-                card.innerHTML = `
-                    <h2 class="text-2xl font-bold text-blue-800 mb-2">${word}</h2>
-                    <div class="prose prose-blue max-w-none text-gray-700">
-                        ${marked.parse(meaningMarkdown)}
-                    </div>
-                `;
-                listContainer.appendChild(card);
-            });
-        }
-
-        // Поиск (фильтрация)
-        searchInput.addEventListener('input', (e) => {
-            const query = e.target.value.toLowerCase().trim();
-            
-            const filtered = dictionaryData.filter(item => {
-                const word = (item.word || Object.keys(item)[0]).toLowerCase();
-                const meaning = (item.value || item[word]).toLowerCase();
-                return word.includes(query) || meaning.includes(query);
-            });
-            
-            renderDictionary(filtered);
-        });
-
-        // Запуск
-        loadDictionary();
+        
     </script>
 </body>
 </html>
