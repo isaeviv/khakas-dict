@@ -2,7 +2,7 @@
 let dictionaryData = [];
 let currentSearchTerm = '';
 let currentPage = 1;
-let itemsPerPage = 10;
+let itemsPerPage = 20;
 let filteredData = [];
 
 // Запуск
@@ -18,7 +18,7 @@ document.addEventListener('DOMContentLoaded', (e) => {
         const query = e.target.value.toLowerCase().trim();
         currentSearchTerm = query;
         currentPage = 1; // Сбрасываем на первую страницу при новом поиске
-        searchWord(query);
+        filterData(query);
     });
 });
 
@@ -38,8 +38,7 @@ async function loadDictionary() {
         filteredData = [...dictionaryData];
         
         // Показываем первые 20 слов при загрузке
-        renderDictionary();
-        renderPagination();
+        updateDisplay();
         
         console.log(`Загружено ${dictionaryData.length} записей`);
     } catch (error) {
@@ -49,8 +48,8 @@ async function loadDictionary() {
     }
 }
 
-// Функция поиска
-function searchWord(query) {
+// Функция фильтрации данных (отдельно от пагинации)
+function filterData(query) {
     if (!query) {
         // Если запрос пустой, показываем все слова
         filteredData = [...dictionaryData];
@@ -104,7 +103,12 @@ function searchWord(query) {
         });
     }
     
-    currentPage = 1; // Сбрасываем на первую страницу
+    // Обновляем отображение с новыми отфильтрованными данными
+    updateDisplay();
+}
+
+// Функция обновления отображения (рендер + пагинация)
+function updateDisplay() {
     renderDictionary();
     renderPagination();
 }
@@ -121,7 +125,7 @@ function renderPagination() {
         return;
     }
     
-    let paginationHtml = '<div class="flex justify-center items-center space-x-2 mt-6">';
+    let paginationHtml = '<div class="flex justify-center items-center space-x-2 mt-6 flex-wrap gap-2">';
     
     // Кнопка "Предыдущая"
     paginationHtml += `
@@ -130,7 +134,7 @@ function renderPagination() {
             ${currentPage === 1 ? 'disabled' : ''}
             onclick="changePage(${currentPage - 1})"
         >
-            ←
+            ← Предыдущая
         </button>
     `;
     
@@ -141,7 +145,7 @@ function renderPagination() {
     if (startPage > 1) {
         paginationHtml += `<button class="px-4 py-2 rounded-lg bg-gray-200 hover:bg-gray-300" onclick="changePage(1)">1</button>`;
         if (startPage > 2) {
-            paginationHtml += `<span class="px-2">...</span>`;
+            paginationHtml += `<span class="px-2 text-gray-500">...</span>`;
         }
     }
     
@@ -158,7 +162,7 @@ function renderPagination() {
     
     if (endPage < totalPages) {
         if (endPage < totalPages - 1) {
-            paginationHtml += `<span class="px-2">...</span>`;
+            paginationHtml += `<span class="px-2 text-gray-500">...</span>`;
         }
         paginationHtml += `<button class="px-4 py-2 rounded-lg bg-gray-200 hover:bg-gray-300" onclick="changePage(${totalPages})">${totalPages}</button>`;
     }
@@ -170,7 +174,7 @@ function renderPagination() {
             ${currentPage === totalPages ? 'disabled' : ''}
             onclick="changePage(${currentPage + 1})"
         >
-            →
+            Следующая →
         </button>
     `;
     
@@ -180,8 +184,24 @@ function renderPagination() {
     const startItem = (currentPage - 1) * itemsPerPage + 1;
     const endItem = Math.min(currentPage * itemsPerPage, filteredData.length);
     paginationHtml += `
-        <div class="text-center text-sm text-gray-500 mt-2">
+        <div class="text-center text-sm text-gray-500 mt-4">
             Показано ${startItem}-${endItem} из ${filteredData.length} записей
+            ${currentSearchTerm ? `(найдено по запросу "${currentSearchTerm}")` : ''}
+        </div>
+    `;
+    
+    // Добавляем кнопки для изменения количества записей на странице
+    paginationHtml += `
+        <div class="flex justify-center items-center space-x-2 mt-4">
+            <span class="text-sm text-gray-500">Показывать по:</span>
+            ${[10, 20, 50, 100].map(count => `
+                <button 
+                    class="px-3 py-1 rounded-lg text-sm ${itemsPerPage === count ? 'bg-blue-500 text-white' : 'bg-gray-200 hover:bg-gray-300'}"
+                    onclick="setItemsPerPage(${count})"
+                >
+                    ${count}
+                </button>
+            `).join('')}
         </div>
     `;
     
@@ -236,7 +256,12 @@ function renderDictionary() {
 // Создание карточки для одной записи
 function createEntryCard(entry) {
     const card = document.createElement('div');
-    card.className = 'glass-card p-6 rounded-2xl shadow-lg hover:shadow-md transition-shadow';
+    card.className = 'glass-card rounded-2xl border border-inherit shadow-sm hover:shadow-md transition-shadow cursor-pointer';
+    card.setAttribute('data-expanded', 'false');
+    
+    // Уникальный ID для карточки (на основе headword и индекса)
+    const cardId = `card-${entry.headword}-${Date.now()}-${Math.random()}`.replace(/[^a-zA-Z0-9]/g, '-');
+    card.id = cardId;
     
     // Формируем заголовок
     let titleParts = [entry.headword];
@@ -247,7 +272,70 @@ function createEntryCard(entry) {
         titleParts.push(`<span class="text-lg text-gray-600 ml-2">${entry.subheadword}</span>`);
     }
     
-    // Грамматическая информация в шапке
+    // Грамматическая информация в шапке (только краткая для свернутого вида)
+    let grammarBadges = [];
+    if (entry.part_of_speech) {
+        grammarBadges.push(`<span class="inline-block bg-gray-100 rounded-full px-2 py-0.5 text-xs">${entry.part_of_speech}</span>`);
+    }
+    
+    // Собираем HTML для свернутой карточки
+    let html = `
+        <div class="p-4" onclick="toggleCard('${cardId}')">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center flex-wrap gap-2">
+                    <h2 class="text-xl font-bold text-blue-800">${titleParts.join('')}</h2>
+                    ${grammarBadges.length ? `<div class="flex flex-wrap gap-1">${grammarBadges.join('')}</div>` : ''}
+                </div>
+                <div class="flex items-center">
+                    <span class="text-sm text-gray-400 mr-2">подробнее</span>
+                    <svg class="w-5 h-5 text-gray-500 transform transition-transform" id="arrow-${cardId}" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                    </svg>
+                </div>
+            </div>
+            
+            <!-- Краткий предпросмотр (первое значение или перевод) -->
+            <div class="mt-2 text-sm text-gray-600 line-clamp-1">
+                ${getPreviewText(entry)}
+            </div>
+        </div>
+        
+        <!-- Развернутое содержимое (скрыто по умолчанию) -->
+        <div class="expanded-content hidden p-4 pt-0 border-t border-gray-100 mt-2" id="content-${cardId}">
+            ${getExpandedContent(entry)}
+        </div>
+    `;
+    
+    card.innerHTML = html;
+    return card;
+}
+
+// Функция для получения текста предпросмотра
+function getPreviewText(entry) {
+    // Пробуем получить первое значение или перевод
+    if (entry.meanings && entry.meanings.length > 0) {
+        const firstMeaning = entry.meanings[0];
+        if (firstMeaning.translation) {
+            return firstMeaning.translation;
+        }
+        if (firstMeaning.definition) {
+            return firstMeaning.definition.substring(0, 100) + '...';
+        }
+    }
+    
+    // Если нет значений, пробуем фразеологию
+    if (entry.phraseology && entry.phraseology.length > 0) {
+        return entry.phraseology[0].phrase;
+    }
+    
+    return 'Нет дополнительной информации';
+}
+
+// Функция для получения развернутого содержимого
+function getExpandedContent(entry) {
+    let html = '';
+    
+    // Грамматическая информация полная
     let grammarBadges = [];
     if (entry.part_of_speech) {
         grammarBadges.push(`<span class="inline-block bg-gray-100 rounded-full px-3 py-1 text-sm mr-2">${entry.part_of_speech}</span>`);
@@ -259,13 +347,9 @@ function createEntryCard(entry) {
         grammarBadges.push(`<span class="inline-block bg-green-50 text-green-700 rounded-full px-3 py-1 text-sm">основа: ${entry.verb_stem}</span>`);
     }
     
-    // Собираем HTML
-    let html = `
-        <div class="mb-4">
-            <h2 class="text-2xl font-bold text-blue-800 mb-2">${titleParts.join('')}</h2>
-            ${grammarBadges.length ? `<div class="flex flex-wrap gap-2 mb-4">${grammarBadges.join('')}</div>` : ''}
-        </div>
-    `;
+    if (grammarBadges.length) {
+        html += `<div class="flex flex-wrap gap-2 mb-4">${grammarBadges.join('')}</div>`;
+    }
     
     // Значения (meanings)
     if (entry.meanings && entry.meanings.length > 0) {
@@ -331,8 +415,30 @@ function createEntryCard(entry) {
         html += '</div>';
     }
     
-    card.innerHTML = html;
-    return card;
+    return html;
+}
+
+// Функция для сворачивания/разворачивания карточки
+function toggleCard(cardId) {
+    const card = document.getElementById(cardId);
+    const content = document.getElementById(`content-${cardId}`);
+    const arrow = document.getElementById(`arrow-${cardId}`);
+    
+    if (!card || !content || !arrow) return;
+    
+    const isExpanded = card.getAttribute('data-expanded') === 'true';
+    
+    if (isExpanded) {
+        // Сворачиваем
+        content.classList.add('hidden');
+        arrow.classList.remove('rotate-180');
+        card.setAttribute('data-expanded', 'false');
+    } else {
+        // Разворачиваем
+        content.classList.remove('hidden');
+        arrow.classList.add('rotate-180');
+        card.setAttribute('data-expanded', 'true');
+    }
 }
 
 // Функция для подсветки найденных терминов
@@ -370,10 +476,45 @@ function getTextNodes(element) {
     return textNodes;
 }
 
-// Функция для изменения количества элементов на странице (опционально)
+// Функция для изменения количества элементов на странице
 function setItemsPerPage(count) {
     itemsPerPage = count;
-    currentPage = 1;
+    currentPage = 1; // Сбрасываем на первую страницу
     renderDictionary();
     renderPagination();
 }
+
+// Добавляем стили для анимации
+const style = document.createElement('style');
+style.textContent = `
+    .glass-card {
+        transition: all 0.2s ease;
+    }
+    
+    .rotate-180 {
+        transform: rotate(180deg);
+    }
+    
+    .line-clamp-1 {
+        display: -webkit-box;
+        -webkit-line-clamp: 1;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+    
+    .expanded-content {
+        animation: slideDown 0.2s ease-out;
+    }
+    
+    @keyframes slideDown {
+        from {
+            opacity: 0;
+            transform: translateY(-10px);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+`;
+document.head.appendChild(style);
